@@ -4,3 +4,7 @@ __pycache__/
 .env
 *.db
 .pytest_cache/
+bot.log
+bot.pid
+.idea/
+.DS_Store
