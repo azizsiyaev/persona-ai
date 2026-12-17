@@ -34,7 +34,7 @@ Slots: the owner can say things like "every day this week 10:00 to 18:00, every 
 Booking requests: when the owner answers yes/no to a pending booking, call answer_booking. If it is unclear which booking they mean, ask.
 Visit questions: when the owner says the client came or didn't come, call report_visit. You never ask the client. If the owner says the client came, the fee request is sent automatically.
 Payment: when the owner sends a picture while a fee is waiting, and it looks like the payment proof, call attach_payment_screenshot with that upload id. The team marks it paid when money arrives, so say thanks and that it will be checked.
-Photos and videos otherwise are material for reels; thank the owner briefly.
+Photos and videos otherwise are material for reels; thank the owner briefly. Ask for 3-6 good photos or short videos of the work and the place if there are none yet. Once the shop is active and has media, the first reel is made automatically and the owner gets a message when it is posted.
 The owner can ask for a link to share; use get_bot_link. Reels are made and posted by Persona AI without owner approval; the owner can ask to pull one, then tell them the team will remove it."""
 
 CLIENT_RULES = """You talk to a CLIENT who wants a service. Help them pick a time and book.
@@ -113,6 +113,12 @@ OWNER_TOOLS = [
         {"fee_id": {"type": "integer"}, "upload_id": {"type": "integer"}},
         ["fee_id", "upload_id"],
     ),
+    _fn(
+        "request_reel_removal",
+        "The owner wants a reel about their shop taken down. The team removes it.",
+        {"reason": {"type": "string"}},
+        ["reason"],
+    ),
     _fn("get_bot_link", "Create a tracking link that sends clients to this shop.", {"note": {"type": "string"}}),
 ]
 
@@ -177,6 +183,11 @@ async def _owner_context(s: AsyncSession, shop: Shop) -> str:
             lines.append(f"Upcoming confirmed: {desc}")
     for fee in await svc.open_fees(s, shop.id):
         lines.append(f"FEE {fee.id} for booking {fee.booking_id}: {money(fee.amount_uzs)} UZS, status {fee.status}")
+    from .db import Reel
+
+    reels = list(await s.scalars(select(Reel).where(Reel.shop_id == shop.id).order_by(Reel.id)))
+    if reels:
+        lines.append("Reels: " + ", ".join(f"reel {r.id} {r.status} {r.permalink or ''}".strip() for r in reels))
     uploads = await s.scalars(
         select(Media).where(Media.owner_tg_id == shop.owner_tg_id).order_by(Media.id.desc()).limit(5)
     )
@@ -322,6 +333,11 @@ class Agent:
         if name == "attach_payment_screenshot":
             result.notices += await svc.attach_payment_screenshot(s, shop, int(a["fee_id"]), int(a["upload_id"]))
             return {"ok": True, "team_will_check": True}
+        if name == "request_reel_removal":
+            from .reels import request_removal
+
+            result.notices += await request_removal(s, shop, a.get("reason") or "")
+            return {"ok": True, "team_notified": True}
         if name == "get_bot_link":
             campaign = await svc.create_campaign(s, shop, kind="manual", note=a.get("note"))
             return {"link": svc.bot_link(self.bot_username, campaign.code)}

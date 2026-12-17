@@ -27,7 +27,29 @@ class Settings:
     fee_card: str = field(default_factory=lambda: os.getenv("FEE_CARD", ""))
     fee_card_holder: str = field(default_factory=lambda: os.getenv("FEE_CARD_HOLDER", ""))
     owner_start_code: str = field(default_factory=lambda: os.getenv("OWNER_START_CODE", "owner"))
+    # Reels
+    media_dir: str = field(default_factory=lambda: os.getenv("MEDIA_DIR", "data/media"))
+    reel_font: str = field(
+        default_factory=lambda: os.getenv("REEL_FONT", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+    )
+    reel_music_dir: str = field(default_factory=lambda: os.getenv("REEL_MUSIC_DIR", ""))
+    auto_first_reel: bool = field(default_factory=lambda: os.getenv("AUTO_FIRST_REEL", "1") == "1")
+    # S3-compatible storage (S3, Cloudflare R2) so Meta can fetch the video by URL
+    s3_bucket: str = field(default_factory=lambda: os.getenv("S3_BUCKET", ""))
+    s3_endpoint_url: str = field(default_factory=lambda: os.getenv("S3_ENDPOINT_URL", ""))
+    s3_access_key: str = field(default_factory=lambda: os.getenv("S3_ACCESS_KEY", ""))
+    s3_secret_key: str = field(default_factory=lambda: os.getenv("S3_SECRET_KEY", ""))
+    s3_region: str = field(default_factory=lambda: os.getenv("S3_REGION", "auto"))
+    # Instagram (Persona AI's own Business account)
+    ig_user_id: str = field(default_factory=lambda: os.getenv("IG_USER_ID", ""))
+    ig_access_token: str = field(default_factory=lambda: os.getenv("IG_ACCESS_TOKEN", ""))
+    ig_graph_base: str = field(default_factory=lambda: os.getenv("IG_GRAPH_BASE", "https://graph.instagram.com"))
     history_limit: int = field(default_factory=lambda: int(os.getenv("HISTORY_LIMIT", "30")))
+
+
+    @property
+    def instagram_ready(self) -> bool:
+        return bool(self.ig_user_id and self.ig_access_token and self.s3_bucket)
 
 
 settings = Settings()

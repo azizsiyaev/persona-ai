@@ -4,3 +4,5 @@ sqlalchemy[asyncio]==2.1.10
 aiosqlite
 asyncpg
 python-dotenv
+boto3
+httpx

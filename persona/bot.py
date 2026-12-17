@@ -6,11 +6,13 @@ from collections import defaultdict
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.enums import ChatAction, ChatType
 from aiogram.filters import Command, CommandObject, CommandStart
-from aiogram.types import Message
+from aiogram.types import FSInputFile, Message
 
 from . import db
 from . import services as svc
+from . import reels
 from .agent import Agent
+from .instagram import InstagramClient
 from .config import settings
 from .db import Campaign, Fee, Shop
 from .texts import money, t
@@ -31,7 +33,11 @@ async def deliver(bot: Bot, notices: list[svc.Notice]) -> None:
     """Send notices and add them to each receiver's history so their agent knows."""
     for n in notices:
         try:
-            if n.photo_file_id:
+            if n.video_path:
+                await bot.send_video(n.tg_id, FSInputFile(n.video_path), caption=n.text[:1024])
+                if len(n.text) > 1024:
+                    await bot.send_message(n.tg_id, n.text[:4096])
+            elif n.photo_file_id:
                 await bot.send_photo(n.tg_id, n.photo_file_id, caption=n.text[:1024])
             else:
                 await bot.send_message(n.tg_id, n.text[:4096])
@@ -162,6 +168,63 @@ async def cmd_links(message: Message) -> None:
     await message.answer("\n".join(lines)[:4096] or "Ссылок пока нет.")
 
 
+@router.message(Command("reel"), F.func(_is_admin))
+async def cmd_reel(message: Message, command: CommandObject) -> None:
+    """/reel <shop id>: make a new reel for the shop now."""
+    arg = (command.args or "").strip()
+    if not arg.isdigit():
+        await message.answer("Формат: /reel <id магазина>")
+        return
+    async with db.Session() as s:
+        shop = await s.get(Shop, int(arg))
+        if not shop:
+            await message.answer("Нет такого магазина.")
+            return
+        try:
+            reel = await reels.queue_reel(s, shop)
+        except svc.ServiceError as e:
+            await message.answer(str(e))
+            return
+        await s.commit()
+    await message.answer(f"Рилс №{reel.id} в очереди, пришлю, когда будет готов.")
+
+
+@router.message(Command("reels"), F.func(_is_admin))
+async def cmd_reels(message: Message) -> None:
+    from sqlalchemy import select
+
+    from .db import Reel
+
+    async with db.Session() as s:
+        rows = list(await s.scalars(select(Reel).order_by(Reel.id.desc()).limit(30)))
+        lines = [f"№{r.id} магазин {r.shop_id}: {r.status} {r.permalink or ''} {('(' + r.error[:80] + ')') if r.error and r.status != 'published' else ''}" for r in rows]
+    await message.answer("\n".join(lines) or "Рилсов пока нет.")
+
+
+@router.message(Command("posted", "removed"), F.func(_is_admin))
+async def cmd_posted(message: Message, command: CommandObject) -> None:
+    """/posted <reel id> <url> after posting by hand; /removed <reel id> after deleting it."""
+    from .db import Reel
+
+    parts = (command.args or "").split()
+    if not parts or not parts[0].isdigit():
+        await message.answer(f"Формат: /{command.command} <номер рилса>" + (" <ссылка>" if command.command == "posted" else ""))
+        return
+    async with db.Session() as s:
+        reel = await s.get(Reel, int(parts[0]))
+        if not reel:
+            await message.answer("Нет такого рилса.")
+            return
+        if command.command == "removed":
+            reel.status = "removed"
+            notices = []
+        else:
+            notices = await reels.mark_published(s, reel, parts[1] if len(parts) > 1 else None)
+        await s.commit()
+    await message.answer("Готово.")
+    await deliver(message.bot, notices)
+
+
 # ---------- everyone ----------
 
 
@@ -220,6 +283,20 @@ async def scheduler(bot: Bot, every: int = 60) -> None:
         await asyncio.sleep(every)
 
 
+async def reel_worker(bot: Bot, maker: reels.ReelMaker, every: int = 30) -> None:
+    while True:
+        try:
+            async with db.Session() as s:
+                await reels.queue_first_reels(s)
+                reel = await reels.next_queued(s)
+                notices = await maker.process(s, reel) if reel else []
+                await s.commit()
+            await deliver(bot, notices)
+        except Exception:
+            log.exception("reel worker failed")
+        await asyncio.sleep(every)
+
+
 async def run() -> None:
     global _agent
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -233,4 +310,13 @@ async def run() -> None:
     dp.include_router(router)
     log.info("running as @%s; owner invite link: %s", me.username, svc.bot_link(me.username, settings.owner_start_code))
     asyncio.create_task(scheduler(bot))
+
+    async def fetch(file_id: str, dest) -> None:
+        await bot.download(file_id, destination=dest)
+
+    maker = reels.ReelMaker(
+        fetch, me.username, llm=_agent.client,
+        instagram=InstagramClient() if settings.instagram_ready else None,
+    )
+    asyncio.create_task(reel_worker(bot, maker))
     await dp.start_polling(bot)

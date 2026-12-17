@@ -18,6 +18,13 @@ Owners and clients talk to one plain bot (no buttons). An OpenAI model with tool
 - **Fee payment**: the owner sends a screenshot, the agent attaches it to the fee and forwards it to the team.
   The team checks the card and replies `/paid <n>` or `/unpaid <n>`. Unpaid fees get one reminder after 24 h.
 
+- **Reels**: once a shop is active and has photos or videos, the bot makes its first reel: up to 6 of the owner's
+  photos (slow zoom) and clips, 9:16, with the shop name, offer, cheapest service and price, and "Запись в Telegram".
+  OpenAI writes a Russian + Uzbek caption from the owner's facts only, with the reel's own tracking link.
+  With Instagram and S3 settings it uploads the video and publishes it through the Instagram content publishing API,
+  then tells the owner. Without them it sends the finished video and caption to the team in Telegram to post by hand
+  (`/posted <n> <link>` then tells the owner). Owners can ask the bot to take a reel down; the team gets the request.
+
 ## Team commands (only for ids in `ADMIN_TG_IDS`)
 
 | Command | What it does |
@@ -27,6 +34,9 @@ Owners and clients talk to one plain bot (no buttons). An OpenAI model with tool
 | `/links` | All links with click counts |
 | `/stats` | Per shop: clicks, bookings, visits, no-show rate, paid and owed fees |
 | `/fees` | Fees not yet paid |
+| `/reel <shop id>` | Make another reel for a shop now |
+| `/reels` | Last reels with status and links |
+| `/posted <n> <link>`, `/removed <n>` | Record a reel posted or deleted by hand |
 | `/paid <n>`, `/unpaid <n>` | Mark a fee paid after money arrives, or ask the owner to check the transfer |
 
 ## Run
@@ -36,7 +46,7 @@ python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 cp .env.example .env   # fill in TELEGRAM_BOT_TOKEN, OPENAI_API_KEY, ADMIN_TG_IDS, FEE_CARD
 python main.py
-pytest                 # tests use a fake OpenAI client, no keys needed
+pytest                 # tests use fake OpenAI and Instagram clients, no keys needed (ffmpeg required for reel tests)
 ```
 
 Or with Docker: `docker build -t persona-ai . && docker run --env-file .env -v $PWD/data:/app/data persona-ai`
@@ -47,8 +57,10 @@ Or with Docker: `docker build -t persona-ai . && docker run --env-file .env -v $
 - `persona/services.py`: bookings, slots, fees, reminders, scheduler tick. No Telegram or OpenAI here.
 - `persona/agent.py`: system prompts, tools and the tool-calling loop.
 - `persona/bot.py`: aiogram handlers, team commands, the once-a-minute scheduler.
+- `persona/render.py`: the ffmpeg reel template. `persona/reels.py`: reel queue, caption, publishing.
+- `persona/instagram.py`: S3 upload and Instagram REELS container, status polling, media_publish.
 - `persona/texts.py`: fixed messages in Russian and Uzbek.
 
 ## Not yet (next steps of the plan)
 
-Reel pipeline and Instagram posting, paid ads, Instagram DMs, voice messages, Payme/Click.
+AI-generated video, image and voice on top of the template reel, paid ads, Instagram DMs, voice messages, Payme/Click.

@@ -133,6 +133,24 @@ class Fee(Base):
     paid_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
+class Reel(Base):
+    """A reel made for a shop and (if Instagram is configured) posted on Persona AI's account."""
+
+    __tablename__ = "reels"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    shop_id: Mapped[int] = mapped_column(ForeignKey("shops.id"), index=True)
+    campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaigns.id"))
+    # queued -> rendered -> published | manual (sent to the team to post by hand) | failed | removed
+    status: Mapped[str] = mapped_column(String(16), default="queued")
+    video_path: Mapped[str | None] = mapped_column(Text)
+    caption: Mapped[str | None] = mapped_column(Text)
+    ig_media_id: Mapped[str | None] = mapped_column(String(64))
+    permalink: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class Message(Base):
     """Plain-text chat history that the agent sees (user and assistant turns)."""
 

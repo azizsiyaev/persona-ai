@@ -34,6 +34,7 @@ class Notice:
     tg_id: int
     text: str
     photo_file_id: str | None = None
+    video_path: str | None = None  # local video file to send
     record: bool = True  # add to the receiver's chat history so the agent sees it
 
 
