@@ -15,6 +15,7 @@ Owners and clients talk to one plain bot (no buttons). An OpenAI model with tool
   to confirm.
 - **Visit confirmation**: when the visit ends the bot asks only the owner whether the client came, and asks again
   2 hours later. "Came" creates the fee and sends the card number and amount; "didn't come" costs nothing.
+- **Voice messages** are transcribed with OpenAI (`OPENAI_TRANSCRIBE_MODEL`) and handled like text.
 - **Fee payment**: the owner sends a screenshot, the agent attaches it to the fee and forwards it to the team.
   The team checks the card and replies `/paid <n>` or `/unpaid <n>`. Unpaid fees get one reminder after 24 h.
 
@@ -80,4 +81,4 @@ Or with Docker: `docker build -t persona-ai . && docker run --env-file .env -v $
 
 ## Not yet (next steps of the plan)
 
-AI-generated video, image and voice on top of the template reel, voice messages, database migrations, Payme/Click.
+AI-generated video, image and voice on top of the template reel, database migrations, Payme/Click.

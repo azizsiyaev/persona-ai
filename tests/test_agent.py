@@ -87,3 +87,27 @@ async def test_client_books_and_owner_is_notified(session):
     await Agent(client=llm2).run(s, client, "hi")
     assert "only for shop owners" in llm2.requests[1]["messages"][-1]["content"]
     assert (await s.get(Shop, shop.id)).status == "active"
+
+
+async def test_voice_transcription(monkeypatch):
+    import io
+
+    from persona import bot
+
+    class FakeBot:
+        async def download(self, file_id):
+            return io.BytesIO(b"OggS...")
+
+    async def create(**kwargs):
+        assert kwargs["file"][0] == "voice.ogg"
+        return NS(text=" Хочу записаться на завтра ")
+
+    llm = NS(audio=NS(transcriptions=NS(create=create)))
+    monkeypatch.setattr(bot, "_agent", NS(client=llm))
+    assert await bot.transcribe(FakeBot(), "f1", "voice.ogg") == "Хочу записаться на завтра"
+
+    async def broken(**kwargs):
+        raise RuntimeError("down")
+
+    llm.audio.transcriptions.create = broken
+    assert await bot.transcribe(FakeBot(), "f1", "voice.ogg") is None

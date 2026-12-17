@@ -300,9 +300,32 @@ async def on_media(message: Message) -> None:
     await converse(message, note)
 
 
+async def transcribe(bot: Bot, file_id: str, filename: str) -> str | None:
+    """Speech to text with OpenAI. Returns None if it fails."""
+    try:
+        buf = await bot.download(file_id)
+        r = await get_agent().client.audio.transcriptions.create(
+            model=settings.transcribe_model, file=(filename, buf.read()),
+            prompt="Разговор о записи в барбершоп или салон красоты в Ташкенте. Русский или узбекский.",
+        )
+        return (r.text or "").strip() or None
+    except Exception:
+        log.exception("transcription failed")
+        return None
+
+
 @router.message(F.voice | F.audio)
 async def on_voice(message: Message) -> None:
-    await converse(message, "[sent a voice message; you cannot listen to it yet, kindly ask them to write it as text]")
+    await message.bot.send_chat_action(message.chat.id, ChatAction.TYPING)
+    file = message.voice or message.audio
+    if file.duration and file.duration > 180:
+        text = None
+    else:
+        text = await transcribe(message.bot, file.file_id, "voice.ogg" if message.voice else "audio.mp3")
+    if text:
+        await converse(message, f"[voice message, transcribed] {text}")
+    else:
+        await converse(message, "[sent a voice message that could not be understood; kindly ask them to write it as text]")
 
 
 @router.message()
