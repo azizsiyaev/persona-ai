@@ -32,6 +32,12 @@ Owners and clients talk to one plain bot (no buttons). An OpenAI model with tool
   when spend passes `AD_MAX_COST_PER_BOOKING_CENTS` ($4) per booking, or when the shop owes a fee. Without Meta keys
   the team gets a one-time suggestion instead.
 
+- **Instagram Direct**: with `IG_VERIFY_TOKEN` set, the bot serves a Meta webhook at `:8080/ig/webhook`
+  (checks `X-Hub-Signature-256` with `META_APP_SECRET`). The same agent answers clients in Direct; chats that start
+  from a click-to-Direct ad are tied to that ad's campaign. Instagram allows replies only within 24 hours, so after
+  booking the agent gives the client a personal Telegram link (`?start=igl_...`) that moves the booking to the bot,
+  where confirmations and reminders always arrive. Owners use Telegram only.
+
 ## Team commands (only for ids in `ADMIN_TG_IDS`)
 
 | Command | What it does |
@@ -68,9 +74,10 @@ Or with Docker: `docker build -t persona-ai . && docker run --env-file .env -v $
 - `persona/bot.py`: aiogram handlers, team commands, the once-a-minute scheduler.
 - `persona/render.py`: the ffmpeg reel template. `persona/reels.py`: reel queue, caption, publishing.
 - `persona/instagram.py`: S3 upload and Instagram REELS container, status polling, media_publish.
+- `persona/igdm.py`: Instagram Direct webhook, Send API and the 24-hour window.
 - `persona/ads.py`: when to advertise, Marketing API calls, spend monitor and auto-pause.
 - `persona/texts.py`: fixed messages in Russian and Uzbek.
 
 ## Not yet (next steps of the plan)
 
-AI-generated video, image and voice on top of the template reel, Instagram DMs, voice messages, Payme/Click.
+AI-generated video, image and voice on top of the template reel, voice messages, database migrations, Payme/Click.

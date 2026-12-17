@@ -21,6 +21,12 @@ class User(Base):
     name: Mapped[str | None] = mapped_column(String(128))
     phone: Mapped[str | None] = mapped_column(String(32))
     username: Mapped[str | None] = mapped_column(String(64))
+    # Telegram users keep their Telegram id as tg_id. Instagram Direct users get tg_id = -IGSID.
+    channel: Mapped[str] = mapped_column(String(4), default="tg")  # tg | ig
+    ig_id: Mapped[str | None] = mapped_column(String(64))
+    last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # An Instagram user opens t.me/<bot>?start=igl_<token> to move their booking to Telegram.
+    link_token: Mapped[str | None] = mapped_column(String(32), unique=True)
     # For clients: the shop and link they came through most recently.
     current_shop_id: Mapped[int | None] = mapped_column(ForeignKey("shops.id"))
     current_campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaigns.id"))

@@ -44,6 +44,10 @@ Never share the shop owner's phone or Telegram. You may share the address.
 The client never needs to confirm anything later; just tell them you will remind them before the visit.
 If the client has no shop chosen, show the active shops briefly and let them choose (choose_shop)."""
 
+IG_RULES = """This chat is Instagram Direct. Instagram lets us write back only within 24 hours of the person's last message, so reminders and the master's confirmation may not reach them here.
+Right after book_slot succeeds, ask them to open this Telegram link so the booking moves there and they get the confirmation and reminders: {link}
+Owners do not use Instagram Direct: if the person owns a shop, ask them to write to the Telegram bot instead (same link)."""
+
 NEW_RULES = """This person opened the bot without a link. Find out in one short question whether they own a shop/salon and want clients, or want to book a service.
 If they are an owner, call become_owner and start onboarding. If they want to book, help them choose a shop."""
 
@@ -224,7 +228,7 @@ async def _client_context(s: AsyncSession, user: User) -> str:
     return "\n".join(lines)
 
 
-async def build_system(s: AsyncSession, user: User) -> tuple[str, list[dict]]:
+async def build_system(s: AsyncSession, user: User, bot_username: str = "bot") -> tuple[str, list[dict]]:
     if user.role == "owner":
         shop = await svc.owner_shop(s, user.tg_id) or await svc.make_owner(s, user)
         rules = OWNER_RULES.format(fee_percent=settings.fee_percent, fee_min=money(settings.fee_min_uzs))
@@ -233,6 +237,9 @@ async def build_system(s: AsyncSession, user: User) -> tuple[str, list[dict]]:
         rules, ctx, tools = CLIENT_RULES, await _client_context(s, user), CLIENT_TOOLS
     else:
         rules, ctx, tools = NEW_RULES + "\n\n" + CLIENT_RULES, await _client_context(s, user), NEW_TOOLS
+    if user.channel == "ig":
+        rules += "\n\n" + IG_RULES.format(link=await svc.telegram_link_for(s, user, bot_username))
+        tools = [x for x in tools if x["function"]["name"] != "become_owner"]
     system = f"{COMMON_RULES}\n\n{rules}\n\n{_now_line()}\nDATA:\n{ctx}"
     return system, tools
 
@@ -253,7 +260,7 @@ class Agent:
 
         for _ in range(MAX_TOOL_ROUNDS):
             # Rebuild the system prompt each round so tool results show up in DATA.
-            system, tools = await build_system(s, user)
+            system, tools = await build_system(s, user, self.bot_username)
             response = await self.client.chat.completions.create(
                 model=self.model, messages=[{"role": "system", "content": system}, *convo], tools=tools
             )

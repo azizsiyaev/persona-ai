@@ -10,7 +10,7 @@ from aiogram.types import FSInputFile, Message
 
 from . import db
 from . import services as svc
-from . import ads, reels
+from . import ads, igdm, reels
 from .agent import Agent
 from .instagram import InstagramClient
 from .config import settings
@@ -33,7 +33,10 @@ async def deliver(bot: Bot, notices: list[svc.Notice]) -> None:
     """Send notices and add them to each receiver's history so their agent knows."""
     for n in notices:
         try:
-            if n.video_path:
+            if n.tg_id < 0:  # Instagram Direct user
+                if not await igdm.send_to_ig_user(n.tg_id, n.text):
+                    continue
+            elif n.video_path:
                 await bot.send_video(n.tg_id, FSInputFile(n.video_path), caption=n.text[:1024])
                 if len(n.text) > 1024:
                     await bot.send_message(n.tg_id, n.text[:4096])
@@ -373,4 +376,13 @@ async def run() -> None:
     )
     asyncio.create_task(reel_worker(bot, maker))
     asyncio.create_task(ads_worker(bot, me.username))
+    if settings.ig_verify_token and settings.ig_access_token:
+        from aiohttp import web
+
+        igdm.sender = igdm.IgSender()
+        app = igdm.make_app(_agent, lambda notices: deliver(bot, notices))
+        runner = web.AppRunner(app)
+        await runner.setup()
+        await web.TCPSite(runner, "0.0.0.0", settings.webhook_port).start()
+        log.info("Instagram webhook on :%s/ig/webhook", settings.webhook_port)
     await dp.start_polling(bot)

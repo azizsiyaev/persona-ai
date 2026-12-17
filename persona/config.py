@@ -44,6 +44,10 @@ class Settings:
     ig_user_id: str = field(default_factory=lambda: os.getenv("IG_USER_ID", ""))
     ig_access_token: str = field(default_factory=lambda: os.getenv("IG_ACCESS_TOKEN", ""))
     ig_graph_base: str = field(default_factory=lambda: os.getenv("IG_GRAPH_BASE", "https://graph.instagram.com"))
+    # Instagram Direct webhook (served on WEBHOOK_PORT at /ig/webhook)
+    ig_verify_token: str = field(default_factory=lambda: os.getenv("IG_VERIFY_TOKEN", ""))
+    meta_app_secret: str = field(default_factory=lambda: os.getenv("META_APP_SECRET", ""))
+    webhook_port: int = field(default_factory=lambda: int(os.getenv("WEBHOOK_PORT", "8080")))
     # Paid ads (Meta Marketing API). Empty token = the bot only suggests ads to the team.
     meta_access_token: str = field(default_factory=lambda: os.getenv("META_ACCESS_TOKEN", ""))
     meta_ad_account_id: str = field(default_factory=lambda: os.getenv("META_AD_ACCOUNT_ID", ""))  # act_123...

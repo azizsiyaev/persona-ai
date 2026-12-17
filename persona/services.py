@@ -54,6 +54,62 @@ async def get_or_create_user(
     return user
 
 
+async def get_or_create_ig_user(s: AsyncSession, igsid: str, username: str | None = None) -> User:
+    uid = -int(igsid)
+    user = await s.get(User, uid)
+    if user is None:
+        user = User(tg_id=uid, channel="ig", ig_id=igsid, username=username)
+        s.add(user)
+        await s.flush()
+    user.last_inbound_at = utcnow()
+    return user
+
+
+async def attribute_ig_entry(s: AsyncSession, user: User, ad_id: str | None = None, ref: str | None = None) -> str | None:
+    """A Direct chat that started from an ad (ad_id) or a link with ?ref=<campaign code>."""
+    campaign = None
+    if ad_id:
+        campaign = await s.scalar(select(Campaign).where(Campaign.meta_ad_id == str(ad_id)))
+    if campaign is None and ref:
+        campaign = await s.scalar(select(Campaign).where(Campaign.code == ref))
+    if campaign is None:
+        return None
+    s.add(Visit(campaign_id=campaign.id, tg_id=user.tg_id))
+    user.role = "client"
+    user.current_shop_id = campaign.shop_id
+    user.current_campaign_id = campaign.id
+    shop = await s.get(Shop, campaign.shop_id)
+    return f"The client came from an ad for shop «{shop.name}» (id {shop.id})."
+
+
+async def telegram_link_for(s: AsyncSession, user: User, bot_username: str) -> str:
+    if not user.link_token:
+        user.link_token = _code(12)
+    return bot_link(bot_username, f"igl_{user.link_token}")
+
+
+async def _move_from_instagram(s: AsyncSession, user: User, token: str) -> str:
+    ig_user = await s.scalar(select(User).where(User.link_token == token))
+    if ig_user is None or ig_user.tg_id == user.tg_id:
+        return "The person opened an old or unknown link."
+    moved = 0
+    for b in await s.scalars(select(Booking).where(Booking.client_tg_id == ig_user.tg_id)):
+        b.client_tg_id = user.tg_id
+        moved += 1
+    if user.role != "owner":
+        user.role = "client"
+        user.current_shop_id = ig_user.current_shop_id
+        user.current_campaign_id = ig_user.current_campaign_id
+        user.name = user.name or ig_user.name
+        user.phone = user.phone or ig_user.phone
+        user.lang = ig_user.lang
+    ig_user.link_token = None
+    return (
+        f"The client came over from Instagram Direct; {moved} booking(s) moved here. "
+        "Greet them, confirm their booking details and say reminders will come here."
+    )
+
+
 async def lang_of(s: AsyncSession, tg_id: int) -> str:
     user = await s.get(User, tg_id)
     return user.lang if user else "ru"
@@ -76,6 +132,8 @@ async def make_owner(s: AsyncSession, user: User) -> Shop:
 async def handle_start(s: AsyncSession, user: User, code: str | None) -> str:
     """Apply a /start payload. Returns a short note for the agent about what happened."""
     code = (code or "").strip()
+    if code.startswith("igl_"):
+        return await _move_from_instagram(s, user, code[4:])
     if code and code == settings.owner_start_code:
         await make_owner(s, user)
         return "The person opened the owner invite link: they are a shop owner starting onboarding."
