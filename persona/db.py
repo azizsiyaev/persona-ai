@@ -83,6 +83,15 @@ class Campaign(Base):
     kind: Mapped[str] = mapped_column(String(16), default="organic")  # organic | ad | manual
     note: Mapped[str | None] = mapped_column(Text)
     ad_spend_uzs: Mapped[int] = mapped_column(Integer, default=0)
+    # Paid ads only (kind == "ad")
+    reel_id: Mapped[int | None] = mapped_column(ForeignKey("reels.id"))
+    ad_status: Mapped[str | None] = mapped_column(String(16))  # active | paused | done | failed
+    ad_cap_cents: Mapped[int] = mapped_column(Integer, default=0)
+    ad_spend_cents: Mapped[int] = mapped_column(Integer, default=0)
+    meta_campaign_id: Mapped[str | None] = mapped_column(String(64))
+    meta_adset_id: Mapped[str | None] = mapped_column(String(64))
+    meta_ad_id: Mapped[str | None] = mapped_column(String(64))
+    ad_note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -147,6 +156,7 @@ class Reel(Base):
     ig_media_id: Mapped[str | None] = mapped_column(String(64))
     permalink: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)
+    ad_suggested: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     published_at: Mapped[datetime | None] = mapped_column(DateTime)
 

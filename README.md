@@ -25,6 +25,13 @@ Owners and clients talk to one plain bot (no buttons). An OpenAI model with tool
   then tells the owner. Without them it sends the finished video and caption to the team in Telegram to post by hand
   (`/posted <n> <link>` then tells the owner). Owners can ask the bot to take a reel down; the team gets the request.
 
+- **Paid ads**: a published reel with no bookings after `AD_AFTER_DAYS` (3) gets a Meta traffic campaign that
+  reuses the reel, Instagram placements within 25 km of Tashkent, lifetime budget `AD_CAP_CENTS` ($20), its own
+  tracking link. Only when the shop has free slots 3+ days out, no unpaid fees and no unanswered visit questions, and
+  the pilot budget `AD_TOTAL_BUDGET_CENTS` ($200) is not used up. Every 30 minutes the bot reads spend and pauses an ad
+  when spend passes `AD_MAX_COST_PER_BOOKING_CENTS` ($4) per booking, or when the shop owes a fee. Without Meta keys
+  the team gets a one-time suggestion instead.
+
 ## Team commands (only for ids in `ADMIN_TG_IDS`)
 
 | Command | What it does |
@@ -37,6 +44,8 @@ Owners and clients talk to one plain bot (no buttons). An OpenAI model with tool
 | `/reel <shop id>` | Make another reel for a shop now |
 | `/reels` | Last reels with status and links |
 | `/posted <n> <link>`, `/removed <n>` | Record a reel posted or deleted by hand |
+| `/ads` | Ads with spend, cap, bookings and the pilot budget |
+| `/adpause <n>` | Pause an ad now |
 | `/paid <n>`, `/unpaid <n>` | Mark a fee paid after money arrives, or ask the owner to check the transfer |
 
 ## Run
@@ -59,8 +68,9 @@ Or with Docker: `docker build -t persona-ai . && docker run --env-file .env -v $
 - `persona/bot.py`: aiogram handlers, team commands, the once-a-minute scheduler.
 - `persona/render.py`: the ffmpeg reel template. `persona/reels.py`: reel queue, caption, publishing.
 - `persona/instagram.py`: S3 upload and Instagram REELS container, status polling, media_publish.
+- `persona/ads.py`: when to advertise, Marketing API calls, spend monitor and auto-pause.
 - `persona/texts.py`: fixed messages in Russian and Uzbek.
 
 ## Not yet (next steps of the plan)
 
-AI-generated video, image and voice on top of the template reel, paid ads, Instagram DMs, voice messages, Payme/Click.
+AI-generated video, image and voice on top of the template reel, Instagram DMs, voice messages, Payme/Click.

@@ -10,7 +10,7 @@ from aiogram.types import FSInputFile, Message
 
 from . import db
 from . import services as svc
-from . import reels
+from . import ads, reels
 from .agent import Agent
 from .instagram import InstagramClient
 from .config import settings
@@ -225,6 +225,45 @@ async def cmd_posted(message: Message, command: CommandObject) -> None:
     await deliver(message.bot, notices)
 
 
+@router.message(Command("ads"), F.func(_is_admin))
+async def cmd_ads(message: Message) -> None:
+    from sqlalchemy import select
+
+    async with db.Session() as s:
+        rows = list(await s.scalars(select(Campaign).where(Campaign.kind == "ad").order_by(Campaign.id.desc()).limit(30)))
+        lines = []
+        for c in rows:
+            n = await ads.bookings_from(s, c.id)
+            lines.append(
+                f"#{c.id} магазин {c.shop_id} рилс {c.reel_id or '-'}: {c.ad_status or 'вручную'}, "
+                f"${c.ad_spend_cents / 100:.2f} из ${c.ad_cap_cents / 100:.0f}, записей {n} {c.ad_note or ''}"
+            )
+        committed = await ads.total_ad_cents(s)
+    lines.append(f"Бюджет пилота: ${committed / 100:.2f} из ${settings.ad_total_budget_cents / 100:.0f}")
+    await message.answer("\n".join(lines)[:4096])
+
+
+@router.message(Command("adpause"), F.func(_is_admin))
+async def cmd_adpause(message: Message, command: CommandObject) -> None:
+    arg = (command.args or "").strip()
+    if not arg.isdigit():
+        await message.answer("Формат: /adpause <номер рекламы из /ads>")
+        return
+    async with db.Session() as s:
+        c = await s.get(Campaign, int(arg))
+        if not c or c.kind != "ad" or c.ad_status != "active":
+            await message.answer("Нет активной рекламы с таким номером.")
+            return
+        try:
+            await ads.MetaAdsClient().pause(c.meta_campaign_id)
+        except ads.AdsError as e:
+            await message.answer(f"Meta ответила ошибкой: {e}")
+            return
+        c.ad_status, c.ad_note = "paused", "вручную"
+        await s.commit()
+    await message.answer("Поставил на паузу.")
+
+
 # ---------- everyone ----------
 
 
@@ -297,6 +336,20 @@ async def reel_worker(bot: Bot, maker: reels.ReelMaker, every: int = 30) -> None
         await asyncio.sleep(every)
 
 
+async def ads_worker(bot: Bot, bot_username: str, every: int = 1800) -> None:
+    client = ads.MetaAdsClient() if settings.ads_ready else None
+    while True:
+        try:
+            async with db.Session() as s:
+                notices = await ads.monitor(s, client)
+                notices += await ads.plan_and_launch(s, client, bot_username)
+                await s.commit()
+            await deliver(bot, notices)
+        except Exception:
+            log.exception("ads worker failed")
+        await asyncio.sleep(every)
+
+
 async def run() -> None:
     global _agent
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -319,4 +372,5 @@ async def run() -> None:
         instagram=InstagramClient() if settings.instagram_ready else None,
     )
     asyncio.create_task(reel_worker(bot, maker))
+    asyncio.create_task(ads_worker(bot, me.username))
     await dp.start_polling(bot)

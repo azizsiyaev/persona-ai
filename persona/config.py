@@ -44,12 +44,33 @@ class Settings:
     ig_user_id: str = field(default_factory=lambda: os.getenv("IG_USER_ID", ""))
     ig_access_token: str = field(default_factory=lambda: os.getenv("IG_ACCESS_TOKEN", ""))
     ig_graph_base: str = field(default_factory=lambda: os.getenv("IG_GRAPH_BASE", "https://graph.instagram.com"))
+    # Paid ads (Meta Marketing API). Empty token = the bot only suggests ads to the team.
+    meta_access_token: str = field(default_factory=lambda: os.getenv("META_ACCESS_TOKEN", ""))
+    meta_ad_account_id: str = field(default_factory=lambda: os.getenv("META_AD_ACCOUNT_ID", ""))  # act_123...
+    meta_page_id: str = field(default_factory=lambda: os.getenv("META_PAGE_ID", ""))
+    meta_ig_actor_id: str = field(default_factory=lambda: os.getenv("META_IG_ACTOR_ID", ""))
+    meta_graph_base: str = field(
+        default_factory=lambda: os.getenv("META_GRAPH_BASE", "https://graph.facebook.com/v26.0")
+    )
+    ad_cap_cents: int = field(default_factory=lambda: int(os.getenv("AD_CAP_CENTS", "2000")))  # $20 per campaign
+    ad_total_budget_cents: int = field(default_factory=lambda: int(os.getenv("AD_TOTAL_BUDGET_CENTS", "20000")))
+    ad_after_days: int = field(default_factory=lambda: int(os.getenv("AD_AFTER_DAYS", "3")))
+    ad_days: int = field(default_factory=lambda: int(os.getenv("AD_DAYS", "5")))
+    ad_max_cost_per_booking_cents: int = field(
+        default_factory=lambda: int(os.getenv("AD_MAX_COST_PER_BOOKING_CENTS", "400"))
+    )
+    usd_uzs: int = field(default_factory=lambda: int(os.getenv("USD_UZS", "12500")))
     history_limit: int = field(default_factory=lambda: int(os.getenv("HISTORY_LIMIT", "30")))
 
 
     @property
     def instagram_ready(self) -> bool:
         return bool(self.ig_user_id and self.ig_access_token and self.s3_bucket)
+
+
+    @property
+    def ads_ready(self) -> bool:
+        return bool(self.meta_access_token and self.meta_ad_account_id and self.meta_page_id)
 
 
 settings = Settings()
