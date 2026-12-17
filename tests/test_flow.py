@@ -119,3 +119,10 @@ def test_fee_rounding():
     assert svc.fee_for(100_000) == 30_000
     assert svc.fee_for(200_000) == 50_000
     assert svc.fee_for(155_000) == 39_000
+
+
+async def test_same_cyrillic_service_is_updated_not_duplicated(session):
+    s = session
+    shop, service, _ = await active_shop(s)
+    again = await svc.add_service(s, shop, "стрижка ", 120_000, 60)
+    assert again.id == service.id and again.price_uzs == 120_000

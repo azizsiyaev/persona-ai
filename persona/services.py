@@ -170,11 +170,10 @@ async def add_service(
 ) -> Service:
     if price_uzs <= 0:
         raise ServiceError("price must be positive")
-    existing = await s.scalar(
-        select(Service).where(
-            Service.shop_id == shop.id, func.lower(Service.name) == name.strip().lower()
-        )
-    )
+    # Compare in Python: SQLite's lower() only folds ASCII, so Cyrillic names never matched.
+    key = name.strip().casefold()
+    services = await s.scalars(select(Service).where(Service.shop_id == shop.id))
+    existing = next((x for x in services if x.name.strip().casefold() == key), None)
     if existing:
         existing.price_uzs = price_uzs
         existing.duration_min = duration_min
